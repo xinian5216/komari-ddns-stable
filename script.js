@@ -475,7 +475,7 @@
   function writeJSONAtomic(file, value) {
     const temporary = file + ".tmp";
     try {
-      fs.writeFileSync(temporary, JSON.stringify(value, null, 2));
+      fs.writeFileSync(temporary, JSON.stringify(value, null, 2), { encoding: "utf8", mode: 384 });
       fs.renameSync(temporary, file);
     } catch (error) {
       try {

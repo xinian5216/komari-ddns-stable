@@ -72,7 +72,7 @@ function loadState(): Record<string, any> {
 function writeJSONAtomic(file: string, value: unknown): void {
   const temporary = file + ".tmp";
   try {
-    fs.writeFileSync(temporary, JSON.stringify(value, null, 2));
+    fs.writeFileSync(temporary, JSON.stringify(value, null, 2), { encoding: "utf8", mode: 0o600 });
     fs.renameSync(temporary, file);
   } catch (error) {
     try {

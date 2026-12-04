@@ -1,4 +1,4 @@
-const test=require('node:test');const assert=require('node:assert/strict');const host=require('./host.cjs');const path=require('node:path');
+const fs=require('node:fs');const test=require('node:test');const assert=require('node:assert/strict');const host=require('./host.cjs');const path=require('node:path');
 const record={record_name:'home.example.test',record_type:'A',zone_id:'test-zone',source_node:['node'],ttl:300,proxied:false};
 async function setup(options={}){const h=host({config:{api_token:'synthetic-token',interval:5},...options});await h.load();h.setFile('records.json',[record]);return h;}
 test('TTL-only changes update DNS and matching TTL does not',async()=>{
@@ -39,4 +39,26 @@ test('sync becomes available again after a Cloudflare failure',async()=>{
  let fail=true;const h=await setup({fetch:async()=>{if(fail){fail=false;throw Error('simulated network failure');}return {json:async()=>({success:true,result:[{id:'record',content:'203.0.113.17',proxied:false,ttl:300}]})};}});
  assert.equal((await h.request('POST','/cf-ddns/sync',undefined,true)).data.ok,false);
  assert.equal((await h.request('POST','/cf-ddns/sync',undefined,true)).data.ok,true);
+});
+test('records and state are written atomically with utf8 encoding and 0600 mode',async()=>{
+ const h=await setup({fetch:async()=>({json:async()=>({success:true,result:[{id:'record',content:'203.0.113.17',proxied:false,ttl:300}]})})});
+ const saveRes=await h.request('PUT','/cf-ddns/records',[{...record,ttl:600}],true);
+ assert.equal(saveRes.status,200);
+ const syncRes=await h.request('POST','/cf-ddns/sync',undefined,true);
+ assert.equal(syncRes.data.ok,true);
+ for(const suffix of['records.json.tmp','state.json.tmp']){
+  const entry=h.writeOptions.find(w=>w.file===path.join(h.storage,suffix));
+  assert.ok(entry,`expected write for ${suffix}`);
+  assert.equal(entry.options && entry.options.encoding,'utf8');
+  assert.equal(entry.options && entry.options.mode,0o600);
+ }
+});
+test('admin page supports dark mode, horizontal log scroll, and remains Cloudflare-only',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','admin.html'),'utf8');
+ assert.match(html,/id="themePicker"/);
+ assert.match(html,/:root\[data-theme="dark"\]/);
+ assert.match(html,/#listPanel,\s*#logPanel\s*\{\s*overflow-x:\s*auto;\s*\}/);
+ assert.match(html,/#logPanel table\s*\{\s*min-width:\s*560px;\s*\}/);
+ assert.doesNotMatch(html,/tdComment\.style\.color/);
+ assert.doesNotMatch(html,/dnspod|huaweicloud/i);
 });
